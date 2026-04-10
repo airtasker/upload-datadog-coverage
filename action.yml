@@ -1,0 +1,54 @@
+name: "Upload test coverage to Datadog"
+description: "Downloads coverage XML artifacts and uploads them to Datadog CI Visibility"
+author: "airtasker"
+
+inputs:
+  api-key:
+    description: "Datadog API key with CI Visibility write access"
+    required: true
+  dd-service:
+    description: "Datadog service name (e.g. api, bff-client, auth)"
+    required: true
+  dd-env:
+    description: "Datadog environment"
+    required: true
+  dd-site:
+    description: "Datadog site (e.g. datadoghq.com)"
+    required: true
+  artifact-pattern:
+    description: "Glob pattern matching the uploaded coverage artifacts"
+    required: false
+    default: "coverage-*"
+  datadog-ci-version:
+    description: "Pinned version of datadog-ci binary (omit to use latest)"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Download coverage artifacts
+      uses: actions/download-artifact@v7
+      with:
+        pattern: ${{ inputs.artifact-pattern }}
+        path: _dd_coverage_reports
+
+    - name: Install datadog-ci
+      shell: bash
+      run: |
+        if [ -n "${{ inputs.datadog-ci-version }}" ]; then
+          URL="https://github.com/DataDog/datadog-ci/releases/download/v${{ inputs.datadog-ci-version }}/datadog-ci_linux-x64"
+        else
+          URL="https://github.com/DataDog/datadog-ci/releases/latest/download/datadog-ci_linux-x64"
+        fi
+        curl -L --fail "${URL}" --output /usr/local/bin/datadog-ci
+        chmod +x /usr/local/bin/datadog-ci
+
+    - name: Upload coverage to Datadog
+      shell: bash
+      run: datadog-ci coverage upload './_dd_coverage_reports/**/*.xml'
+      env:
+        DATADOG_API_KEY: ${{ inputs.api-key }}
+        DD_ENV: ${{ inputs.dd-env }}
+        DD_SITE: ${{ inputs.dd-site }}
+        DD_SERVICE: ${{ inputs.dd-service }}

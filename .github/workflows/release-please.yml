@@ -1,0 +1,57 @@
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release Please
+        uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          # Configuration is handled by .release-please-config.json
+          config-file: .release-please-config.json
+
+      # The following steps will only run if a release was created
+      - name: Checkout code
+        if: steps.release.outputs.release_created
+        uses: actions/checkout@v4
+
+      - name: Tag major and minor versions
+        if: steps.release.outputs.release_created
+        run: |
+          # Configure Git identity
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Get the release version (e.g., "1.2.3")
+          VERSION="${{ steps.release.outputs.tag_name }}"
+
+          # Remove 'v' prefix if present (e.g., "v1.2.3" -> "1.2.3")
+          VERSION_NUM=${VERSION#v}
+
+          # Extract major version (e.g., "1.2.3" -> "1")
+          MAJOR=$(echo $VERSION_NUM | cut -d. -f1)
+
+          # Extract major.minor version (e.g., "1.2.3" -> "1.2")
+          MINOR=$(echo $VERSION_NUM | cut -d. -f1-2)
+
+          # Create/update major version tag (e.g., "v1")
+          git tag -fa v$MAJOR -m "Release v$MAJOR"
+
+          # Create/update minor version tag (e.g., "v1.2")
+          git tag -fa v$MINOR -m "Release v$MINOR"
+
+          # Push the tags
+          git push origin v$MAJOR --force
+          git push origin v$MINOR --force
+
+          echo "Created/updated tags: v$MAJOR, v$MINOR"
